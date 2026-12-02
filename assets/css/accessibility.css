@@ -1,0 +1,118 @@
+/* ==========================================================================
+   SmartAssist Accessibility Modes: Text Large & Higher Contrast
+   ========================================================================== */
+
+/* Text: Large Mode */
+html[data-text-size="large"] {
+    --sa-base-font-size: 19px;
+}
+
+html[data-text-size="large"] .sa-product-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+@media (max-width: 820px) {
+    html[data-text-size="large"] .sa-product-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+@media (max-width: 560px) {
+    html[data-text-size="large"] .sa-product-grid {
+        grid-template-columns: 1fr;
+    }
+}
+
+html[data-text-size="large"] .sa-btn,
+html[data-text-size="large"] .sa-bottom-nav__item,
+html[data-text-size="large"] .sa-input,
+html[data-text-size="large"] .sa-select {
+    min-height: 52px;
+}
+
+/* Higher Contrast: ON (WCAG AAA high-visibility theme) */
+html[data-contrast="high"] {
+    --sa-bg: #FFFFFF;
+    --sa-surface: #FFFFFF;
+    --sa-surface-soft: #F4F4F4;
+    --sa-border: #111111;
+    --sa-border-strong: #000000;
+
+    --sa-green: #003D1F;
+    --sa-green-dark: #002914;
+    --sa-green-deep: #001A0D;
+    --sa-green-soft: #E5F5EC;
+    --sa-green-border: #003D1F;
+
+    --sa-yellow: #FFD000;
+    --sa-yellow-hover: #E6BB00;
+    --sa-yellow-soft: #FFF8CC;
+    --sa-yellow-border: #000000;
+
+    --sa-red: #A30000;
+    --sa-red-soft: #FFE6E6;
+    --sa-red-border: #A30000;
+
+    --sa-disabled-bg: #D6D6D6;
+    --sa-disabled-text: #333333;
+
+    --sa-text: #000000;
+    --sa-text-heading: #002B16;
+    --sa-text-muted: #222222;
+}
+
+html[data-contrast="high"] .sa-card,
+html[data-contrast="high"] .sa-product-card,
+html[data-contrast="high"] .sa-guide-card,
+html[data-contrast="high"] .sa-basket-item,
+html[data-contrast="high"] .sa-request-row,
+html[data-contrast="high"] .sa-empty-state,
+html[data-contrast="high"] .sa-speak-callout,
+html[data-contrast="high"] .sa-input,
+html[data-contrast="high"] .sa-select,
+html[data-contrast="high"] .sa-textarea,
+html[data-contrast="high"] .sa-category-pill,
+html[data-contrast="high"] .sa-btn {
+    border-width: 2.5px;
+}
+
+html[data-contrast="high"] .sa-btn--yellow,
+html[data-contrast="high"] .sa-cta-start,
+html[data-contrast="high"] .sa-category-pill.is-active {
+    border-color: #000000;
+    color: #000000;
+}
+
+html[data-contrast="high"] .sa-bottom-nav {
+    background: #000000;
+    border-top: 3px solid #FFD000;
+}
+
+html[data-contrast="high"] .sa-bottom-nav__item {
+    border: 2px solid #000000;
+    color: #000000;
+}
+
+html[data-contrast="high"] .sa-bottom-nav__item.is-active {
+    background: #FFD000;
+    color: #000000;
+    border-color: #FFFFFF;
+}
+
+html[data-contrast="high"] a {
+    text-decoration: underline;
+    text-underline-offset: 2px;
+}
+
+html[data-contrast="high"] .sa-btn,
+html[data-contrast="high"] .sa-brand,
+html[data-contrast="high"] .sa-category-pill,
+html[data-contrast="high"] .sa-bottom-nav__item,
+html[data-contrast="high"] .sa-cta-start {
+    text-decoration: none;
+}
+
+html[data-contrast="high"] *:focus-visible {
+    outline: 4px solid #005FCC;
+    outline-offset: 2px;
+}
