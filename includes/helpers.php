@@ -254,6 +254,29 @@ function get_tts_mode(): bool
 }
 
 /**
+ * Sliding-window session rate limiter — O(1) amortized time per call.
+ */
+function rate_limit_check(string $bucket, int $maxHits = 30, int $windowSec = 60): bool
+{
+    $now = time();
+    $cutoff = $now - $windowSec;
+    $hits = $_SESSION['sa_rate_limits'][$bucket] ?? [];
+    $filtered = [];
+    foreach ($hits as $ts) {
+        if ((int) $ts > $cutoff) {
+            $filtered[] = (int) $ts;
+        }
+    }
+    if (count($filtered) >= $maxHits) {
+        $_SESSION['sa_rate_limits'][$bucket] = $filtered;
+        return false;
+    }
+    $filtered[] = $now;
+    $_SESSION['sa_rate_limits'][$bucket] = $filtered;
+    return true;
+}
+
+/**
  * Human-readable timestamp formatting in Manila timezone
  */
 function format_datetime(?string $datetime): string

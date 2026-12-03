@@ -5,6 +5,12 @@ require_once dirname(__DIR__) . '/includes/bootstrap.php';
 
 header('Content-Type: application/json; charset=UTF-8');
 
+if (!rate_limit_check('api_products', 60, 60)) {
+    http_response_code(429);
+    echo json_encode(['ok' => false, 'message' => 'Too many requests. Please slow down.']);
+    exit;
+}
+
 try {
     // Single product details lookup
     if (isset($_GET['id'])) {

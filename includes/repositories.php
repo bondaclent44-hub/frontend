@@ -369,27 +369,46 @@ function repo_get_all_request_statuses(): array
     return db()->query('SELECT * FROM request_statuses ORDER BY stage_order ASC')->fetchAll();
 }
 
-function store_hydrate_request_row(array $row): array
+/**
+ * Batch-hydrate request rows in O(N) time with O(1) SQL round-trips (eliminates N+1 queries).
+ */
+function store_hydrate_requests_batch(array $rows): array
 {
+    if (empty($rows)) {
+        return [];
+    }
+
     $pdo = db();
-    $reqId = (int) $row['request_id'];
+    $reqIds = array_values(array_unique(array_map(static fn (array $r): int => (int) $r['request_id'], $rows)));
+    $placeholders = implode(',', array_fill(0, count($reqIds), '?'));
 
-    $sp = store_service_point_by_id((int) $row['service_point_id'])
-        ?? ['id' => 1, 'name' => (string) $row['handover_location'], 'floor_label' => 'Ground Floor'];
+    // 1. Lookup maps in O(1)
+    $spMap = [];
+    foreach (repo_get_service_points() as $sp) {
+        $spMap[(int) $sp['id']] = $sp;
+    }
+    $stMap = [];
+    foreach (repo_get_all_request_statuses() as $st) {
+        $stMap[strtolower((string) $st['label'])] = $st;
+        $stMap[strtolower((string) $st['code'])] = $st;
+    }
+    $staffMap = [];
+    foreach ($pdo->query('SELECT user_id, full_name FROM user_account')->fetchAll() as $u) {
+        $staffMap[(int) $u['user_id']] = (string) $u['full_name'];
+    }
 
-    $st = store_status_by_label((string) $row['status'])
-        ?? ['code' => 'pending', 'label' => (string) $row['status'], 'badge_description' => (string) $row['status'], 'stage_order' => 1, 'is_terminal' => 0];
-
-    $itemStmt = $pdo->prepare('
+    // 2. Batch-fetch items for all requests
+    $itemStmt = $pdo->prepare("
         SELECT ri.*, pl.floor_label, pl.section, pl.aisle, pl.shelf_height, pl.bin_location
         FROM request_item ri
         LEFT JOIN product_location pl ON pl.product_id = ri.product_id
-        WHERE ri.request_id = ?
-    ');
-    $itemStmt->execute([$reqId]);
-    $items = [];
+        WHERE ri.request_id IN ({$placeholders})
+    ");
+    $itemStmt->execute($reqIds);
+    $itemsByReq = [];
     foreach ($itemStmt->fetchAll() as $it) {
-        $items[] = [
+        $rid = (int) $it['request_id'];
+        $itemsByReq[$rid][] = [
             'product_id'            => (int) $it['product_id'],
             'product_name_snapshot' => (string) $it['product_name_snapshot'],
             'unit_price'            => number_format((float) $it['unit_price'], 2, '.', ''),
@@ -403,60 +422,91 @@ function store_hydrate_request_row(array $row): array
         ];
     }
 
-    $staffName = null;
-    if (!empty($row['assigned_staff_id'])) {
-        $uStmt = $pdo->prepare('SELECT full_name FROM user_account WHERE user_id = ?');
-        $uStmt->execute([(int) $row['assigned_staff_id']]);
-        $staffName = $uStmt->fetchColumn() ?: null;
+    // 3. Batch-fetch latest ML prediction per request
+    $mlStmt = $pdo->prepare("
+        SELECT ml.* FROM ml_prediction_anomaly ml
+        WHERE ml.request_id IN ({$placeholders})
+        ORDER BY ml.ml_record_id ASC
+    ");
+    $mlStmt->execute($reqIds);
+    $mlByReq = [];
+    foreach ($mlStmt->fetchAll() as $m) {
+        $mlByReq[(int) $m['request_id']] = $m; // last write wins = latest ml_record_id
     }
 
-    $mlStmt = $pdo->prepare('SELECT * FROM ml_prediction_anomaly WHERE request_id = ? ORDER BY ml_record_id DESC LIMIT 1');
-    $mlStmt->execute([$reqId]);
-    $ml = $mlStmt->fetch() ?: null;
-
-    $aheadStmt = $pdo->prepare("
-        SELECT COUNT(*) FROM assistance_request
+    // 4. Active queue timestamps for O(N) requests_ahead calculation
+    $activeTimes = $pdo->query("
+        SELECT submitted_at FROM assistance_request
         WHERE status NOT IN ('Delivered', 'Cancelled')
-          AND submitted_at < ?
-    ");
-    $aheadStmt->execute([(string) $row['submitted_at']]);
-    $requestsAhead = ((int) $st['is_terminal'] === 1 || $row['status'] === 'Cancelled') ? 0 : (int) $aheadStmt->fetchColumn();
+        ORDER BY submitted_at ASC
+    ")->fetchAll(PDO::FETCH_COLUMN);
 
-    $recalculatedTotal = sum_decimal_amounts(array_column($items, 'subtotal'));
+    $hydrated = [];
+    foreach ($rows as $row) {
+        $reqId = (int) $row['request_id'];
+        $sp = $spMap[(int) $row['service_point_id']]
+            ?? ['id' => 1, 'name' => (string) $row['handover_location'], 'floor_label' => 'Ground Floor'];
+        $st = $stMap[strtolower((string) $row['status'])]
+            ?? ['code' => 'pending', 'label' => (string) $row['status'], 'badge_description' => (string) $row['status'], 'stage_order' => 1, 'is_terminal' => 0];
 
-    return [
-        'id'                   => $reqId,
-        'request_id'           => $reqId,
-        'request_code'         => (string) $row['request_code'],
-        'kiosk_id'             => (string) $row['kiosk_id'],
-        'session_token'        => (string) $row['kiosk_id'],
-        'service_point_id'     => (int) $row['service_point_id'],
-        'service_point_name'   => $sp['name'],
-        'service_point_floor'  => $sp['floor_label'],
-        'status'               => (string) $row['status'],
-        'status_code'          => (string) $st['code'],
-        'status_label'         => (string) $st['label'],
-        'badge_description'    => (string) $st['badge_description'],
-        'stage_order'          => (int) $st['stage_order'],
-        'is_terminal'          => (int) $st['is_terminal'],
-        'assigned_staff_id'    => $row['assigned_staff_id'] ? (int) $row['assigned_staff_id'] : null,
-        'assigned_staff_name'  => $staffName,
-        'batch_id'             => $row['batch_id'] ? (int) $row['batch_id'] : null,
-        'customer_name'        => $row['customer_name'],
-        'customer_note'        => $row['customer_note'],
-        'cancellation_reason'  => $row['cancellation_reason'],
-        'created_at'           => (string) $row['submitted_at'],
-        'updated_at'           => (string) ($row['updated_at'] ?? $row['submitted_at']),
-        'delivered_at'         => $row['delivered_at'],
-        'requests_ahead'       => $requestsAhead,
-        'total_amount'         => $recalculatedTotal,
-        'recalculated_total'   => $recalculatedTotal,
-        'total_items'          => array_sum(array_map(static fn ($i) => (int) ($i['quantity'] ?? 0), $items)),
-        'items'                => $items,
-        'priority_class'       => $ml ? (string) $ml['priority_class'] : 'Normal',
-        'confidence_score'     => $ml ? (float) $ml['confidence_score'] : 0.75,
-        'contributing_factors' => $ml ? (string) ($ml['contributing_factors'] ?? '') : '',
-    ];
+        $items = $itemsByReq[$reqId] ?? [];
+        $ml = $mlByReq[$reqId] ?? null;
+        $staffName = !empty($row['assigned_staff_id']) ? ($staffMap[(int) $row['assigned_staff_id']] ?? null) : null;
+
+        $requestsAhead = 0;
+        if ((int) $st['is_terminal'] === 0 && $row['status'] !== 'Cancelled') {
+            foreach ($activeTimes as $ts) {
+                if ((string) $ts < (string) $row['submitted_at']) {
+                    $requestsAhead++;
+                } else {
+                    break;
+                }
+            }
+        }
+
+        $recalculatedTotal = sum_decimal_amounts(array_column($items, 'subtotal'));
+
+        $hydrated[] = [
+            'id'                   => $reqId,
+            'request_id'           => $reqId,
+            'request_code'         => (string) $row['request_code'],
+            'kiosk_id'             => (string) $row['kiosk_id'],
+            'session_token'        => (string) $row['kiosk_id'],
+            'service_point_id'     => (int) $row['service_point_id'],
+            'service_point_name'   => $sp['name'],
+            'service_point_floor'  => $sp['floor_label'],
+            'status'               => (string) $row['status'],
+            'status_code'          => (string) $st['code'],
+            'status_label'         => (string) $st['label'],
+            'badge_description'    => (string) $st['badge_description'],
+            'stage_order'          => (int) $st['stage_order'],
+            'is_terminal'          => (int) $st['is_terminal'],
+            'assigned_staff_id'    => $row['assigned_staff_id'] ? (int) $row['assigned_staff_id'] : null,
+            'assigned_staff_name'  => $staffName,
+            'batch_id'             => $row['batch_id'] ? (int) $row['batch_id'] : null,
+            'customer_name'        => $row['customer_name'],
+            'customer_note'        => $row['customer_note'],
+            'cancellation_reason'  => $row['cancellation_reason'],
+            'created_at'           => (string) $row['submitted_at'],
+            'updated_at'           => (string) ($row['updated_at'] ?? $row['submitted_at']),
+            'delivered_at'         => $row['delivered_at'],
+            'requests_ahead'       => $requestsAhead,
+            'total_amount'         => $recalculatedTotal,
+            'recalculated_total'   => $recalculatedTotal,
+            'total_items'          => array_sum(array_map(static fn ($i) => (int) ($i['quantity'] ?? 0), $items)),
+            'items'                => $items,
+            'priority_class'       => $ml ? (string) $ml['priority_class'] : 'Normal',
+            'confidence_score'     => $ml ? (float) $ml['confidence_score'] : 0.75,
+            'contributing_factors' => $ml ? (string) ($ml['contributing_factors'] ?? '') : '',
+        ];
+    }
+
+    return $hydrated;
+}
+
+function store_hydrate_request_row(array $row): array
+{
+    return store_hydrate_requests_batch([$row])[0];
 }
 
 function repo_count_active_requests(): int
@@ -474,7 +524,7 @@ function repo_list_active_requests(int $limit = 50): array
         LIMIT ?
     ");
     $stmt->execute([$limit]);
-    return array_map('store_hydrate_request_row', $stmt->fetchAll());
+    return store_hydrate_requests_batch($stmt->fetchAll());
 }
 
 function repo_generate_unique_code(string $table, string $column, string $prefix = 'SA-'): string
@@ -510,6 +560,22 @@ function repo_submit_request(
         return ['ok' => false, 'message' => 'Missing submission token. Please try again.'];
     }
 
+    $pdo = db();
+
+    // Database-level Idempotency check via UNIQUE INDEX (O(log N) B-Tree lookup)
+    $idemStmt = $pdo->prepare('SELECT request_code FROM assistance_request WHERE idempotency_key = ? LIMIT 1');
+    $idemStmt->execute([$submissionToken]);
+    $existingCode = $idemStmt->fetchColumn();
+    if ($existingCode) {
+        $_SESSION['sa_submission_tokens'][$submissionToken] = (string) $existingCode;
+        return [
+            'ok'           => true,
+            'duplicate'    => true,
+            'request_code' => (string) $existingCode,
+            'message'      => 'Your request was already submitted.',
+        ];
+    }
+
     if (isset($_SESSION['sa_submission_tokens'][$submissionToken])) {
         return [
             'ok'           => true,
@@ -524,8 +590,9 @@ function repo_submit_request(
         return ['ok' => false, 'message' => 'Please select a valid handover point.'];
     }
 
-    $basket = repo_get_basket_summary($sessionToken);
     $pdo = db();
+
+    $basket = repo_get_basket_summary($sessionToken);
 
     // Run deterministic Rule-Based Validation Engine (Objective 3)
     $validation = ValidationEngine::validate(
@@ -573,13 +640,14 @@ function repo_submit_request(
     try {
         $rStmt = $pdo->prepare("
             INSERT INTO assistance_request (
-                request_code, kiosk_id, customer_name, customer_note, submitted_by_staff_id,
+                request_code, idempotency_key, kiosk_id, customer_name, customer_note, submitted_by_staff_id,
                 product_id, quantity, handover_location, service_point_id,
-                status, validation_result, submitted_at, updated_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'Pending', 'Valid', ?, ?)
+                status, status_id, validation_result, submitted_at, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Pending', 1, 'Valid', ?, ?)
         ");
         $rStmt->execute([
             $requestCode,
+            $submissionToken,
             $sessionToken,
             $cleanName !== '' ? mb_substr($cleanName, 0, 60) : null,
             $cleanNote !== '' ? mb_substr($cleanNote, 0, 255) : null,

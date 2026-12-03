@@ -109,21 +109,23 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['admin_action'])) {
         if ($sku === '' || $name === '') {
             set_flash('error', 'SKU and Product Name are required.');
         } else {
-            $catStmt = $pdo->prepare('SELECT name FROM categories WHERE slug = ? LIMIT 1');
+            $catStmt = $pdo->prepare('SELECT id, name FROM categories WHERE slug = ? LIMIT 1');
             $catStmt->execute([$catSlug]);
-            $catName = (string) ($catStmt->fetchColumn() ?: 'General');
+            $catRow = $catStmt->fetch();
+            $catId = $catRow ? (int) $catRow['id'] : null;
+            $catName = $catRow ? (string) $catRow['name'] : 'General';
             $avail = $stock <= 0 ? 'Out of Stock' : ($stock <= 5 ? 'Low Stock' : 'Available');
             $bin = sprintf('F%d-%s-%02d', $floorNum, strtoupper(substr((string) preg_replace('/[^A-Za-z]/', '', $section), 0, 3) ?: 'GEN'), random_int(10, 99));
 
             try {
                 $ins = $pdo->prepare('
                     INSERT INTO product_location (
-                        sku, product_name, category, category_slug, brand, description, price,
+                        sku, product_name, category, category_slug, category_id, brand, description, price,
                         stock_quantity, low_stock_threshold, availability_status,
                         floor_number, floor_label, section, aisle, shelf_height, bin_location, is_active
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 5, ?, ?, ?, ?, ?, ?, ?, 1)
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 5, ?, ?, ?, ?, ?, ?, ?, 1)
                 ');
-                $ins->execute([$sku, $name, $catName, $catSlug, $brand !== '' ? $brand : null, $desc !== '' ? $desc : null, $price, $stock, $avail, $floorNum, 'Floor ' . $floorNum, $section, $aisle, $shelf, $bin]);
+                $ins->execute([$sku, $name, $catName, $catSlug, $catId, $brand !== '' ? $brand : null, $desc !== '' ? $desc : null, $price, $stock, $avail, $floorNum, 'Floor ' . $floorNum, $section, $aisle, $shelf, $bin]);
                 $newPid = (int) $pdo->lastInsertId();
 
                 $log = $pdo->prepare('INSERT INTO audit_log (user_id, action, entity_type, entity_id, details) VALUES (?, ?, ?, ?, ?)');

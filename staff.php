@@ -52,17 +52,22 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $prevStmt->execute([$reqId]);
                 $prevStatus = (string) $prevStmt->fetchColumn();
 
+                $stIdStmt = $pdo->prepare('SELECT id FROM request_statuses WHERE LOWER(label) = LOWER(?) LIMIT 1');
+                $stIdStmt->execute([$newStatus]);
+                $newStatusId = $stIdStmt->fetchColumn() ?: null;
+
                 $deliveredAt = $newStatus === 'Delivered' ? $now : null;
                 $stmt = $pdo->prepare("
                     UPDATE assistance_request
                     SET status = ?,
+                        status_id = COALESCE(?, status_id),
                         assigned_staff_id = COALESCE(assigned_staff_id, ?),
                         cancellation_reason = CASE WHEN ? = 'Cancelled' THEN ? ELSE cancellation_reason END,
                         delivered_at = COALESCE(?, delivered_at),
                         updated_at = ?
                     WHERE request_id = ?
                 ");
-                $stmt->execute([$newStatus, $staffId, $newStatus, $cancelReason !== '' ? $cancelReason : null, $deliveredAt, $now, $reqId]);
+                $stmt->execute([$newStatus, $newStatusId, $staffId, $newStatus, $cancelReason !== '' ? $cancelReason : null, $deliveredAt, $now, $reqId]);
 
                 // Restore stock if transitioning into Cancelled
                 if ($newStatus === 'Cancelled' && $prevStatus !== 'Cancelled') {
@@ -156,7 +161,7 @@ $rawActive = $pdo->query("
     WHERE status NOT IN ('Delivered', 'Cancelled')
     ORDER BY submitted_at ASC
 ")->fetchAll();
-$activeRequests = array_map('store_hydrate_request_row', $rawActive);
+$activeRequests = store_hydrate_requests_batch($rawActive);
 
 $prioOrder = ['High' => 0, 'Needs Review' => 1, 'Normal' => 2, 'Low' => 3];
 usort($activeRequests, static function (array $a, array $b) use ($prioOrder): int {

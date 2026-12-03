@@ -3,6 +3,13 @@ declare(strict_types=1);
 
 require_once dirname(__DIR__) . '/includes/bootstrap.php';
 
+if (!rate_limit_check('api_basket', 40, 60)) {
+    http_response_code(429);
+    header('Content-Type: application/json; charset=UTF-8');
+    echo json_encode(['ok' => false, 'message' => 'Too many basket updates. Please wait a moment.']);
+    exit;
+}
+
 $isAjax = (
     (!empty($_SERVER['HTTP_X_REQUESTED_WITH']) && strtolower($_SERVER['HTTP_X_REQUESTED_WITH']) === 'xmlhttprequest')
     || (isset($_SERVER['HTTP_ACCEPT']) && str_contains($_SERVER['HTTP_ACCEPT'], 'application/json'))

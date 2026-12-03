@@ -138,6 +138,7 @@ class BatchingEngine
                 UPDATE assistance_request
                 SET batch_id = ?, assigned_staff_id = COALESCE(assigned_staff_id, ?),
                     status = CASE WHEN status = 'Pending' THEN 'Assigned' ELSE status END,
+                    status_id = CASE WHEN status = 'Pending' THEN 2 ELSE status_id END,
                     updated_at = ?
                 WHERE request_id = ?
             ");

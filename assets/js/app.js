@@ -574,4 +574,53 @@
             }
         });
     });
+
+    // ----------------------------------------------------------------------
+    // Debouncing & Throttling Utilities — O(1) timer/timestamp overhead
+    // ----------------------------------------------------------------------
+    function debounce(fn, delayMs) {
+        var timer = null;
+        return function () {
+            var ctx = this;
+            var args = arguments;
+            if (timer) window.clearTimeout(timer);
+            timer = window.setTimeout(function () {
+                fn.apply(ctx, args);
+            }, delayMs);
+        };
+    }
+
+    function throttle(fn, limitMs) {
+        var lastRun = 0;
+        return function () {
+            var now = Date.now();
+            if (now - lastRun >= limitMs) {
+                lastRun = now;
+                return fn.apply(this, arguments);
+            }
+        };
+    }
+
+    // Debounce live search filter inputs (350ms) on browse/staff/admin
+    document.querySelectorAll('form[method="get"] input[name="q"], form[method="get"] input[name="pq"]').forEach(function (inp) {
+        var form = inp.closest('form');
+        if (!form) return;
+        inp.addEventListener('input', debounce(function () {
+            if (inp.value.trim().length >= 2 || inp.value.trim().length === 0) {
+                form.submit();
+            }
+        }, 450));
+    });
+
+    // Throttle rapid double-clicks on standalone action buttons
+    document.querySelectorAll('form[data-prevent-double-submit]').forEach(function (form) {
+        var submitting = false;
+        form.addEventListener('submit', throttle(function (ev) {
+            if (submitting) {
+                ev.preventDefault();
+                return;
+            }
+            submitting = true;
+        }, 1000));
+    });
 })();

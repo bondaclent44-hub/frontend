@@ -44,6 +44,7 @@ CREATE TABLE IF NOT EXISTS product_location (
     product_name VARCHAR(120) NOT NULL,
     category VARCHAR(80) NOT NULL,
     category_slug VARCHAR(60) NOT NULL,
+    category_id INT UNSIGNED NULL,
     brand VARCHAR(60),
     description TEXT,
     price DECIMAL(10,2) NOT NULL,
@@ -78,6 +79,7 @@ CREATE TABLE IF NOT EXISTS retrieval_batch (
 CREATE TABLE IF NOT EXISTS assistance_request (
     request_id INT AUTO_INCREMENT PRIMARY KEY,
     request_code VARCHAR(10) NOT NULL UNIQUE,
+    idempotency_key VARCHAR(64) NULL UNIQUE,
     kiosk_id VARCHAR(64) NOT NULL,
     customer_name VARCHAR(60),
     customer_note VARCHAR(255),
@@ -89,13 +91,15 @@ CREATE TABLE IF NOT EXISTS assistance_request (
     handover_location VARCHAR(80) NOT NULL,
     service_point_id INT UNSIGNED NOT NULL,
     status ENUM('Pending', 'Assigned', 'In Retrieval', 'En Route to Customer', 'Delivered', 'Cancelled') NOT NULL DEFAULT 'Pending',
+    status_id TINYINT UNSIGNED NULL,
     validation_result ENUM('Valid', 'Rejected') NOT NULL DEFAULT 'Valid',
     cancellation_reason TEXT,
     submitted_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     delivered_at DATETIME NULL,
-    INDEX idx_ar_status (status),
-    INDEX idx_ar_kiosk (kiosk_id, submitted_at),
+    INDEX idx_ar_queue (status, submitted_at),
+    INDEX idx_ar_kiosk_time (kiosk_id, submitted_at),
+    INDEX idx_ar_batch (batch_id),
     CONSTRAINT fk_ar_sub_staff FOREIGN KEY (submitted_by_staff_id) REFERENCES user_account(user_id) ON DELETE SET NULL,
     CONSTRAINT fk_ar_prod FOREIGN KEY (product_id) REFERENCES product_location(product_id) ON DELETE RESTRICT,
     CONSTRAINT fk_ar_assign_staff FOREIGN KEY (assigned_staff_id) REFERENCES user_account(user_id) ON DELETE SET NULL,
@@ -111,6 +115,7 @@ CREATE TABLE IF NOT EXISTS request_item (
     quantity INT NOT NULL,
     subtotal DECIMAL(10,2) NOT NULL,
     PRIMARY KEY (request_id, product_id),
+    INDEX idx_ri_prod (product_id),
     CONSTRAINT fk_ri_req FOREIGN KEY (request_id) REFERENCES assistance_request(request_id) ON DELETE CASCADE,
     CONSTRAINT fk_ri_prod FOREIGN KEY (product_id) REFERENCES product_location(product_id) ON DELETE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
@@ -128,7 +133,7 @@ CREATE TABLE IF NOT EXISTS ml_prediction_anomaly (
     review_status ENUM('Not Required', 'Pending Review', 'Reviewed') NOT NULL DEFAULT 'Not Required',
     cluster_label VARCHAR(60),
     created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    INDEX idx_ml_req (request_id),
+    INDEX idx_ml_req_latest (request_id, ml_record_id),
     CONSTRAINT fk_ml_req FOREIGN KEY (request_id) REFERENCES assistance_request(request_id) ON DELETE CASCADE,
     CONSTRAINT fk_ml_rev FOREIGN KEY (reviewed_by) REFERENCES user_account(user_id) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

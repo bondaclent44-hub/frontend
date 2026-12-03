@@ -51,6 +51,7 @@ CREATE TABLE IF NOT EXISTS product_location (
     product_name VARCHAR(120) NOT NULL,
     category VARCHAR(80) NOT NULL,
     category_slug VARCHAR(60) NOT NULL,
+    category_id INTEGER REFERENCES categories(id) ON DELETE SET NULL,
     brand VARCHAR(60),
     description TEXT,
     price DECIMAL(10,2) NOT NULL,
@@ -85,6 +86,7 @@ CREATE TABLE IF NOT EXISTS retrieval_batch (
 CREATE TABLE IF NOT EXISTS assistance_request (
     request_id INTEGER PRIMARY KEY AUTOINCREMENT,
     request_code VARCHAR(10) NOT NULL UNIQUE,
+    idempotency_key VARCHAR(64) UNIQUE,
     kiosk_id VARCHAR(64) NOT NULL,
     customer_name VARCHAR(60),
     customer_note VARCHAR(255),
@@ -96,6 +98,7 @@ CREATE TABLE IF NOT EXISTS assistance_request (
     handover_location VARCHAR(80) NOT NULL,
     service_point_id INTEGER NOT NULL REFERENCES service_points(id) ON DELETE RESTRICT,
     status VARCHAR(25) NOT NULL DEFAULT 'Pending' CHECK (status IN ('Pending', 'Assigned', 'In Retrieval', 'En Route to Customer', 'Delivered', 'Cancelled')),
+    status_id INTEGER REFERENCES request_statuses(id) ON DELETE RESTRICT,
     validation_result VARCHAR(20) NOT NULL DEFAULT 'Valid' CHECK (validation_result IN ('Valid', 'Rejected')),
     cancellation_reason TEXT,
     submitted_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime')),
@@ -166,9 +169,11 @@ CREATE TABLE IF NOT EXISTS staff_help_call (
 );
 
 -- Indexes for queue, batching, and reporting performance
-CREATE INDEX IF NOT EXISTS idx_request_status ON assistance_request(status);
+CREATE INDEX IF NOT EXISTS idx_request_queue ON assistance_request(status, submitted_at);
 CREATE INDEX IF NOT EXISTS idx_request_kiosk ON assistance_request(kiosk_id, submitted_at);
 CREATE INDEX IF NOT EXISTS idx_request_batch ON assistance_request(batch_id);
-CREATE INDEX IF NOT EXISTS idx_product_floor ON product_location(floor_number, section);
-CREATE INDEX IF NOT EXISTS idx_ml_request ON ml_prediction_anomaly(request_id);
+CREATE INDEX IF NOT EXISTS idx_product_floor ON product_location(is_active, floor_number, section);
+CREATE INDEX IF NOT EXISTS idx_product_cat ON product_location(category_slug, availability_status);
+CREATE INDEX IF NOT EXISTS idx_ml_request_latest ON ml_prediction_anomaly(request_id, ml_record_id);
+CREATE INDEX IF NOT EXISTS idx_ri_prod ON request_item(product_id);
 CREATE INDEX IF NOT EXISTS idx_audit_created ON audit_log(created_at);
