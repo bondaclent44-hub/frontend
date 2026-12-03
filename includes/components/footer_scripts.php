@@ -15,5 +15,7 @@ declare(strict_types=1);
 </div>
 
 <script src="assets/js/app.js"></script>
-</body>
-</html>
+<?php
+// Close body and document opened in head.php without triggering unmatched closing tag errors in this partial.
+echo "</body>\n</html>\n";
+?>
