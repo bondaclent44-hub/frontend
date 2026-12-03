@@ -112,55 +112,198 @@
     });
 
     // ----------------------------------------------------------------------
-    // Text-to-Speech (Web Speech API) for Accessibility
+    // Text-to-Speech (Web Speech API) — TalkBack-style Tap-to-Speak + Double-Tap to Activate
     // ----------------------------------------------------------------------
+    var armedTtsEl = null;
+
+    function clearArmedTts() {
+        if (armedTtsEl) {
+            armedTtsEl.removeAttribute('data-tts-armed');
+            armedTtsEl = null;
+        }
+    }
+
+    function normalizeSpeechText(text) {
+        return String(text)
+            .replace(/₱\s*([\d,]+)\.00\b/g, '$1 pesos')
+            .replace(/₱\s*([\d,]+)\.(\d{2})\b/g, '$1 pesos and $2 centavos')
+            .replace(/₱/g, ' pesos ')
+            .replace(/[·•|]/g, ', ')
+            .replace(/→/g, ' to ')
+            .replace(/\s+/g, ' ')
+            .trim();
+    }
+
+    function speakText(text, onEnd) {
+        if (!('speechSynthesis' in window) || !text) {
+            return;
+        }
+        var cleanText = normalizeSpeechText(text);
+        if (!cleanText) {
+            return;
+        }
+        window.speechSynthesis.cancel();
+        var utter = new SpeechSynthesisUtterance(cleanText);
+        utter.lang = 'en-US';
+        utter.rate = 0.96;
+        if (typeof onEnd === 'function') {
+            utter.onend = onEnd;
+            utter.onerror = onEnd;
+        }
+        window.speechSynthesis.speak(utter);
+    }
+
+    function describeElementForTts(el) {
+        var card = el.closest('.sa-product-card');
+        if (card) {
+            var titleEl = card.querySelector('.sa-product-card__title');
+            var badgeEl = card.querySelector('.sa-status-badge');
+            var priceEl = card.querySelector('.sa-product-card__price');
+            var pName = titleEl ? titleEl.innerText.replace(/\s+/g, ' ').trim() : '';
+            var pStatus = badgeEl ? badgeEl.innerText.replace(/\s+/g, ' ').trim() : '';
+            var pPrice = priceEl ? priceEl.innerText.replace(/\s+/g, ' ').trim() : '';
+            var btnText = (el.innerText || el.getAttribute('aria-label') || '').replace(/\s+/g, ' ').trim();
+
+            var parts = [];
+            if (pName) parts.push(pName);
+            if (pStatus) parts.push(pStatus);
+            if (pPrice) parts.push(pPrice);
+            if (btnText && btnText.toLowerCase().indexOf(pName.toLowerCase()) === -1 && btnText.toLowerCase() !== pStatus.toLowerCase()) {
+                parts.push(btnText);
+            }
+            if (!el.disabled) {
+                parts.push('Tap again to select.');
+            }
+            return parts.join(', ');
+        }
+
+        var label = el.getAttribute('aria-label')
+            || (el.innerText || '').replace(/\s+/g, ' ').trim()
+            || el.getAttribute('placeholder')
+            || el.value
+            || '';
+        var tag = el.tagName.toLowerCase();
+        var roleHint = tag === 'a' ? 'link' : (tag === 'button' ? 'button' : '');
+        return (label ? label + '. ' : '') + (roleHint ? roleHint + '. ' : '') + (el.disabled ? 'Disabled.' : 'Tap again to select.');
+    }
+
+    function updateTtsModeButtons(isOn) {
+        document.querySelectorAll('[data-toggle-tts]').forEach(function (b) {
+            b.innerHTML = '&#128266; TTS: ' + (isOn ? 'On' : 'Off');
+            b.classList.toggle('is-active', isOn);
+            b.setAttribute('aria-pressed', isOn ? 'true' : 'false');
+        });
+    }
+
+    document.querySelectorAll('[data-toggle-tts]').forEach(function (btn) {
+        btn.addEventListener('click', function (ev) {
+            ev.preventDefault();
+            var next = root.getAttribute('data-tts') !== 'on';
+            root.setAttribute('data-tts', next ? 'on' : 'off');
+            try { localStorage.setItem('sa_tts', next ? 'on' : 'off'); } catch (e) {}
+            clearArmedTts();
+            updateTtsModeButtons(next);
+            persistPreference('tts', next ? '1' : '0');
+
+            if (next) {
+                speakText('Text to speech enabled. Tap once to hear an item, tap twice to open or select.');
+            } else {
+                speakText('Text to speech disabled.');
+            }
+        });
+    });
+
+    // Global capture listener: when TTS mode is ON, 1st tap speaks & arms, 2nd tap activates
+    document.addEventListener('click', function (ev) {
+        if (root.getAttribute('data-tts') !== 'on') {
+            return;
+        }
+        var target = ev.target;
+        if (!target || typeof target.closest !== 'function') {
+            return;
+        }
+        if (target.closest('[data-toggle-tts]') || target.closest('[data-tts-toggle]')) {
+            return;
+        }
+
+        // Form inputs/selects: focus immediately, read label once without "Tap again" spam
+        var formField = target.closest('input, select, textarea, label');
+        if (formField) {
+            clearArmedTts();
+            var fieldLabel = '';
+            if (formField.tagName.toLowerCase() === 'label') {
+                fieldLabel = (formField.innerText || '').replace(/\s+/g, ' ').trim();
+            } else {
+                var id = formField.getAttribute('id');
+                var lbl = id ? document.querySelector('label[for="' + id + '"]') : null;
+                fieldLabel = (lbl ? lbl.innerText : '') || formField.getAttribute('aria-label') || formField.getAttribute('placeholder') || '';
+                fieldLabel = fieldLabel.replace(/\s+/g, ' ').trim();
+            }
+            if (fieldLabel) {
+                speakText(fieldLabel);
+            }
+            return;
+        }
+
+        var interactive = target.closest('a, button, [role="button"]');
+        if (interactive) {
+            if (interactive.disabled) {
+                ev.preventDefault();
+                clearArmedTts();
+                speakText(describeElementForTts(interactive));
+                return;
+            }
+            if (armedTtsEl !== interactive) {
+                ev.preventDefault();
+                ev.stopPropagation();
+                ev.stopImmediatePropagation();
+                clearArmedTts();
+                armedTtsEl = interactive;
+                interactive.setAttribute('data-tts-armed', 'true');
+                speakText(describeElementForTts(interactive));
+                return;
+            }
+            // Second tap on the already-armed element -> allow normal action
+            clearArmedTts();
+            return;
+        }
+
+        // Non-interactive text click -> read clicked block aloud
+        clearArmedTts();
+        var textBlock = target.closest('h1, h2, h3, p, li, .sa-alert, .sa-product-card, .sa-card');
+        if (textBlock) {
+            var txt = (textBlock.innerText || '').replace(/\s+/g, ' ').trim();
+            if (txt) {
+                speakText(txt);
+            }
+        }
+    }, true);
+
+    // Per-button Listen controls (e.g. Staff Dashboard)
     function setTtsButtonsState(speaking) {
         document.querySelectorAll('[data-tts-toggle]').forEach(function (b) {
             b.classList.toggle('is-active', speaking);
             b.setAttribute('aria-pressed', speaking ? 'true' : 'false');
-            b.innerHTML = speaking ? '&#9724; Stop Audio' : '&#128266; Read Aloud';
+            b.innerHTML = speaking ? '&#9724; Stop Audio' : '&#128266; Listen';
         });
-    }
-
-    function speakPageText(customText) {
-        if (!('speechSynthesis' in window)) {
-            alert('Text-to-Speech is not supported in this browser.');
-            return;
-        }
-        if (window.speechSynthesis.speaking && !customText) {
-            window.speechSynthesis.cancel();
-            setTtsButtonsState(false);
-            return;
-        }
-        window.speechSynthesis.cancel();
-
-        var textToRead = customText;
-        if (!textToRead) {
-            var main = document.querySelector('main');
-            if (!main) return;
-            var chunks = [];
-            main.querySelectorAll('h1, h2, .sa-subtitle, .sa-alert, .sa-product-detail__desc, .sa-product-detail__loc, .sa-empty-state__desc').forEach(function (el) {
-                var t = (el.innerText || '').replace(/\s+/g, ' ').trim();
-                if (t && chunks.indexOf(t) === -1) {
-                    chunks.push(t);
-                }
-            });
-            textToRead = chunks.slice(0, 10).join('. ');
-        }
-        if (!textToRead) return;
-
-        var utter = new SpeechSynthesisUtterance(textToRead);
-        utter.lang = 'en-US';
-        utter.rate = 0.95;
-        utter.onend = function () { setTtsButtonsState(false); };
-        utter.onerror = function () { setTtsButtonsState(false); };
-        setTtsButtonsState(true);
-        window.speechSynthesis.speak(utter);
     }
 
     document.querySelectorAll('[data-tts-toggle]').forEach(function (btn) {
         btn.addEventListener('click', function () {
-            speakPageText(btn.getAttribute('data-tts-text') || '');
+            if (!('speechSynthesis' in window)) {
+                alert('Text-to-Speech is not supported in this browser.');
+                return;
+            }
+            if (window.speechSynthesis.speaking) {
+                window.speechSynthesis.cancel();
+                setTtsButtonsState(false);
+                return;
+            }
+            var txt = btn.getAttribute('data-tts-text') || '';
+            if (txt) {
+                setTtsButtonsState(true);
+                speakText(txt, function () { setTtsButtonsState(false); });
+            }
         });
     });
 
@@ -198,13 +341,20 @@
                                 updateBasketBadges(data.summary.item_count);
                             }
                             showToast(data.message || 'Added to basket.', 'success');
+                            if (root.getAttribute('data-tts') === 'on') {
+                                speakText(data.message || 'Added to basket.');
+                            }
                             submitBtn.textContent = 'Added!';
                             window.setTimeout(function () {
                                 submitBtn.textContent = originalText;
                                 submitBtn.disabled = false;
                             }, 900);
                         } else {
-                            showToast((data && data.message) || 'Could not add product.', 'error');
+                            var errMsg = (data && data.message) || 'Could not add product.';
+                            showToast(errMsg, 'error');
+                            if (root.getAttribute('data-tts') === 'on') {
+                                speakText(errMsg);
+                            }
                             submitBtn.textContent = originalText;
                             submitBtn.disabled = false;
                         }

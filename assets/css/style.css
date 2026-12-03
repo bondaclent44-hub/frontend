@@ -2038,15 +2038,98 @@ a:focus-visible {
    ========================================================================== */
 .sa-filter-bar {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(145px, 1fr));
-    gap: 0.75rem;
+    grid-template-columns: repeat(auto-fit, minmax(165px, 1fr));
+    gap: 0.85rem 1rem;
     align-items: end;
+}
+
+.sa-filter-bar .sa-field {
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+    min-width: 0;
+    margin: 0;
+}
+
+.sa-filter-bar .sa-label {
+    margin: 0;
+    line-height: 1.2;
+    white-space: nowrap;
+}
+
+.sa-filter-bar .sa-input,
+.sa-filter-bar .sa-select {
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+    box-sizing: border-box;
 }
 
 .sa-filter-bar__actions {
     display: flex;
     gap: 0.5rem;
     flex-wrap: wrap;
+    align-items: center;
+    min-width: 0;
+}
+
+.sa-card,
+.sa-kpi-box,
+.sa-batch-card {
+    min-width: 0;
+    box-sizing: border-box;
+}
+
+/* Heatmaps & Confusion Matrix */
+.sa-heatmap-table {
+    width: 100%;
+    border-collapse: separate;
+    border-spacing: 6px;
+    font-size: 0.88rem;
+}
+
+.sa-heatmap-table th {
+    text-align: center;
+    font-weight: 800;
+    color: var(--sa-text-heading);
+    padding: 0.35rem;
+}
+
+.sa-heatmap-table th:first-child {
+    text-align: left;
+}
+
+.sa-heat-cell {
+    text-align: center;
+    padding: 0.65rem 0.5rem;
+    border-radius: 8px;
+    font-weight: 800;
+    border: 1px solid var(--sa-border);
+}
+
+.sa-heat-0 { background: #F8F9FA; color: var(--sa-text-muted); }
+.sa-heat-1 { background: var(--sa-green-soft); color: var(--sa-green-deep); }
+.sa-heat-2 { background: var(--sa-yellow-soft); color: #704900; }
+.sa-heat-3 { background: var(--sa-red-soft); color: var(--sa-red); border-color: var(--sa-red-border); }
+
+.sa-hour-grid {
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 0.45rem;
+    margin-top: 0.5rem;
+}
+
+.sa-hour-cell {
+    padding: 0.5rem 0.35rem;
+    border-radius: 8px;
+    text-align: center;
+    border: 1px solid var(--sa-border);
+    font-size: 0.78rem;
+}
+
+.sa-hour-cell strong {
+    display: block;
+    font-size: 1rem;
 }
 
 .sa-kpi-head {
@@ -2188,4 +2271,80 @@ a:focus-visible {
     font-size: 0.75rem;
     color: var(--sa-text-muted);
     padding-bottom: 0.2rem;
+}
+
+
+/* ==========================================================================
+   Admin Sidebar Layout
+   ========================================================================== */
+.sa-page-wrap--wide {
+    max-width: 1320px;
+}
+
+.sa-admin-layout {
+    display: grid;
+    grid-template-columns: 245px minmax(0, 1fr);
+    gap: 1.5rem;
+    align-items: start;
+}
+
+.sa-sidebar {
+    background: var(--sa-surface);
+    border: 1.5px solid var(--sa-border);
+    border-radius: var(--sa-radius-lg);
+    padding: 1rem;
+    position: sticky;
+    top: 84px;
+    box-shadow: var(--sa-shadow-sm);
+}
+
+.sa-sidebar__head {
+    display: flex;
+    flex-direction: column;
+    gap: 0.2rem;
+    padding-bottom: 0.85rem;
+    margin-bottom: 0.75rem;
+    border-bottom: 1px solid var(--sa-border);
+}
+
+.sa-sidebar__nav {
+    display: grid;
+    gap: 0.35rem;
+}
+
+.sa-sidebar__link {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    min-height: 44px;
+    padding: 0.5rem 0.75rem;
+    border-radius: var(--sa-radius-sm);
+    color: var(--sa-text);
+    text-decoration: none;
+    font-weight: 700;
+    font-size: 0.92rem;
+    transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.sa-sidebar__link:hover {
+    background: var(--sa-surface-soft);
+    color: var(--sa-green);
+}
+
+.sa-sidebar__link.is-active {
+    background: var(--sa-green);
+    color: #FFFFFF;
+}
+
+.sa-admin-main {
+    min-width: 0;
+}
+
+@media (max-width: 900px) {
+    .sa-admin-layout {
+        grid-template-columns: 1fr;
+    }
+    .sa-sidebar {
+        position: static;
+    }
 }

@@ -61,6 +61,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['sa_pref_action'])) {
             $_SESSION['pref_high_contrast'] = !get_high_contrast();
         } elseif ($action === 'toggle_colorblind') {
             $_SESSION['pref_colorblind'] = !get_colorblind_mode();
+        } elseif ($action === 'toggle_tts') {
+            $_SESSION['pref_tts'] = !get_tts_mode();
         }
     }
     $returnUrl = safe_return_url($_POST['return_url'] ?? null, 'index.php');
@@ -82,8 +84,11 @@ function require_auth_role(array $allowedRoles): array
 {
     $user = current_auth_user();
     if ($user === null || !in_array($user['role'] ?? '', $allowedRoles, true)) {
-        set_flash('error', 'Please sign in with an authorized Staff or Administrator account.');
-        redirect_to(app_url('login.php'));
+        $isAdminOnly = $allowedRoles === ['Administrator'];
+        set_flash('error', $isAdminOnly
+            ? 'Please sign in with an Administrator account.'
+            : 'Please sign in with a Staff account.');
+        redirect_to(app_url($isAdminOnly ? 'admin-login.php' : 'login.php'));
     }
     return $user;
 }

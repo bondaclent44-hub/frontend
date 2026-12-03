@@ -170,3 +170,10 @@ html[data-colorblind="on"] .sa-product-card__media--out_of_stock {
     background: #FFF0E6;
     color: #8F3800;
 }
+
+/* TalkBack-style TTS Armed Element Highlight */
+[data-tts-armed="true"] {
+    outline: 4px solid #0B5FFF !important;
+    outline-offset: 3px !important;
+    box-shadow: 0 0 0 6px rgba(11, 95, 255, 0.22) !important;
+}

@@ -429,6 +429,7 @@ function store_hydrate_request_row(array $row): array
         'request_id'           => $reqId,
         'request_code'         => (string) $row['request_code'],
         'kiosk_id'             => (string) $row['kiosk_id'],
+        'session_token'        => (string) $row['kiosk_id'],
         'service_point_id'     => (int) $row['service_point_id'],
         'service_point_name'   => $sp['name'],
         'service_point_floor'  => $sp['floor_label'],
@@ -596,6 +597,16 @@ function repo_submit_request(
             INSERT INTO request_item (request_id, product_id, product_name_snapshot, unit_price, quantity, subtotal)
             VALUES (?, ?, ?, ?, ?, ?)
         ');
+        $stockUpdStmt = $pdo->prepare("
+            UPDATE product_location
+            SET stock_quantity = CASE WHEN stock_quantity >= ? THEN stock_quantity - ? ELSE 0 END,
+                availability_status = CASE
+                    WHEN (stock_quantity - ?) <= 0 THEN 'Out of Stock'
+                    WHEN (stock_quantity - ?) <= low_stock_threshold THEN 'Low Stock'
+                    ELSE 'Available'
+                END
+            WHERE product_id = ?
+        ");
         foreach ($validatedItems as $vi) {
             $riStmt->execute([
                 $requestId,
@@ -604,6 +615,13 @@ function repo_submit_request(
                 (float) $vi['unit_price'],
                 $vi['quantity'],
                 (float) $vi['subtotal'],
+            ]);
+            $stockUpdStmt->execute([
+                $vi['quantity'],
+                $vi['quantity'],
+                $vi['quantity'],
+                $vi['quantity'],
+                $vi['product_id'],
             ]);
         }
 

@@ -248,6 +248,11 @@ function get_colorblind_mode(): bool
     return !empty($_SESSION['pref_colorblind']);
 }
 
+function get_tts_mode(): bool
+{
+    return !empty($_SESSION['pref_tts']);
+}
+
 /**
  * Human-readable timestamp formatting in Manila timezone
  */

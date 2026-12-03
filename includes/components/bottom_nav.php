@@ -14,6 +14,7 @@ $activeRequestsCount = $activeRequestsCount ?? repo_count_active_requests();
 $textSize = get_text_size();
 $highContrast = get_high_contrast();
 $colorblindMode = get_colorblind_mode();
+$ttsMode = get_tts_mode();
 ?>
 <nav class="sa-bottom-nav" aria-label="Kiosk navigation and accessibility controls">
     <div class="sa-bottom-nav__inner">
@@ -68,12 +69,17 @@ $colorblindMode = get_colorblind_mode();
             >Colorblind: <?= $colorblindMode ? 'On' : 'Off' ?></button>
         </form>
 
-        <button
-            type="button"
-            class="sa-bottom-nav__item"
-            data-tts-toggle
-            aria-pressed="false"
-            title="Read page aloud using Text-to-Speech"
-        >&#128266; Read Aloud</button>
+        <form method="post" action="<?= e($currentRelativeUrl) ?>" class="sa-bottom-nav__form">
+            <input type="hidden" name="csrf_token" value="<?= e(csrf_token()) ?>">
+            <input type="hidden" name="sa_pref_action" value="toggle_tts">
+            <input type="hidden" name="return_url" value="<?= e($currentRelativeUrl) ?>">
+            <button
+                type="submit"
+                class="sa-bottom-nav__item<?= $ttsMode ? ' is-active' : '' ?>"
+                data-toggle-tts
+                aria-pressed="<?= $ttsMode ? 'true' : 'false' ?>"
+                title="When On: first tap reads aloud, second tap activates"
+            >&#128266; TTS: <?= $ttsMode ? 'On' : 'Off' ?></button>
+        </form>
     </div>
 </nav>

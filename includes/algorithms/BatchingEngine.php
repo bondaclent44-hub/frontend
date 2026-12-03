@@ -32,10 +32,15 @@ class BatchingEngine
         $rows = $pdo->query("
             SELECT ar.request_id, ar.request_code, ar.handover_location, ar.quantity, ar.submitted_at,
                    pl.floor_number, pl.section,
-                   COALESCE(ml.priority_class, 'Normal') AS priority_class
+                   COALESCE((
+                       SELECT ml.priority_class
+                       FROM ml_prediction_anomaly ml
+                       WHERE ml.request_id = ar.request_id
+                       ORDER BY ml.ml_record_id DESC
+                       LIMIT 1
+                   ), 'Normal') AS priority_class
             FROM assistance_request ar
             JOIN product_location pl ON pl.product_id = ar.product_id
-            LEFT JOIN ml_prediction_anomaly ml ON ml.request_id = ar.request_id
             WHERE ar.batch_id IS NULL
               AND ar.status IN ('Pending', 'Assigned')
             ORDER BY ar.submitted_at ASC

@@ -43,6 +43,15 @@ if ($setting === 'text_size') {
     } else {
         $_SESSION['pref_colorblind'] = !get_colorblind_mode();
     }
+} elseif ($setting === 'tts') {
+    $raw = $_POST['value'] ?? null;
+    if ($raw === '1' || $raw === 'true' || $raw === 'on') {
+        $_SESSION['pref_tts'] = true;
+    } elseif ($raw === '0' || $raw === 'false' || $raw === 'off') {
+        $_SESSION['pref_tts'] = false;
+    } else {
+        $_SESSION['pref_tts'] = !get_tts_mode();
+    }
 } else {
     http_response_code(400);
     echo json_encode(['ok' => false, 'message' => 'Unsupported preference setting.']);
@@ -54,4 +63,5 @@ echo json_encode([
     'text_size'     => get_text_size(),
     'high_contrast' => get_high_contrast(),
     'colorblind'    => get_colorblind_mode(),
+    'tts'           => get_tts_mode(),
 ]);
