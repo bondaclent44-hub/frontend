@@ -128,15 +128,16 @@ class BatchingEngine
             $bStmt->execute([$staffUserId, $floor, $sections, $handover, count($rows)]);
             $batchId = (int) $pdo->lastInsertId();
 
+            $now = date('Y-m-d H:i:s');
             $upd = $pdo->prepare("
                 UPDATE assistance_request
                 SET batch_id = ?, assigned_staff_id = COALESCE(assigned_staff_id, ?),
                     status = CASE WHEN status = 'Pending' THEN 'Assigned' ELSE status END,
-                    updated_at = datetime('now', 'localtime')
+                    updated_at = ?
                 WHERE request_id = ?
             ");
             foreach ($requestIds as $rid) {
-                $upd->execute([$batchId, $staffUserId, $rid]);
+                $upd->execute([$batchId, $staffUserId, $now, $rid]);
             }
 
             $log = $pdo->prepare('INSERT INTO audit_log (user_id, action, entity_type, entity_id, details) VALUES (?, ?, ?, ?, ?)');

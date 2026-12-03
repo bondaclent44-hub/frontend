@@ -93,6 +93,77 @@
         });
     });
 
+    document.querySelectorAll('[data-toggle-colorblind]').forEach(function (btn) {
+        btn.addEventListener('click', function (ev) {
+            ev.preventDefault();
+            const current = root.getAttribute('data-colorblind') === 'on';
+            const next = !current;
+            root.setAttribute('data-colorblind', next ? 'on' : 'off');
+            try { localStorage.setItem('sa_colorblind', next ? 'on' : 'off'); } catch (e) {}
+
+            document.querySelectorAll('[data-toggle-colorblind]').forEach(function (b) {
+                b.textContent = 'Colorblind: ' + (next ? 'On' : 'Off');
+                b.classList.toggle('is-active', next);
+                b.setAttribute('aria-pressed', next ? 'true' : 'false');
+            });
+
+            persistPreference('colorblind', next ? '1' : '0');
+        });
+    });
+
+    // ----------------------------------------------------------------------
+    // Text-to-Speech (Web Speech API) for Accessibility
+    // ----------------------------------------------------------------------
+    function setTtsButtonsState(speaking) {
+        document.querySelectorAll('[data-tts-toggle]').forEach(function (b) {
+            b.classList.toggle('is-active', speaking);
+            b.setAttribute('aria-pressed', speaking ? 'true' : 'false');
+            b.innerHTML = speaking ? '&#9724; Stop Audio' : '&#128266; Read Aloud';
+        });
+    }
+
+    function speakPageText(customText) {
+        if (!('speechSynthesis' in window)) {
+            alert('Text-to-Speech is not supported in this browser.');
+            return;
+        }
+        if (window.speechSynthesis.speaking && !customText) {
+            window.speechSynthesis.cancel();
+            setTtsButtonsState(false);
+            return;
+        }
+        window.speechSynthesis.cancel();
+
+        var textToRead = customText;
+        if (!textToRead) {
+            var main = document.querySelector('main');
+            if (!main) return;
+            var chunks = [];
+            main.querySelectorAll('h1, h2, .sa-subtitle, .sa-alert, .sa-product-detail__desc, .sa-product-detail__loc, .sa-empty-state__desc').forEach(function (el) {
+                var t = (el.innerText || '').replace(/\s+/g, ' ').trim();
+                if (t && chunks.indexOf(t) === -1) {
+                    chunks.push(t);
+                }
+            });
+            textToRead = chunks.slice(0, 10).join('. ');
+        }
+        if (!textToRead) return;
+
+        var utter = new SpeechSynthesisUtterance(textToRead);
+        utter.lang = 'en-US';
+        utter.rate = 0.95;
+        utter.onend = function () { setTtsButtonsState(false); };
+        utter.onerror = function () { setTtsButtonsState(false); };
+        setTtsButtonsState(true);
+        window.speechSynthesis.speak(utter);
+    }
+
+    document.querySelectorAll('[data-tts-toggle]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+            speakPageText(btn.getAttribute('data-tts-text') || '');
+        });
+    });
+
     // ----------------------------------------------------------------------
     // AJAX Add to Basket on Product Cards (keeps scroll position & feedback)
     // ----------------------------------------------------------------------

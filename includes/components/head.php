@@ -8,10 +8,11 @@ if (!defined('APP_NAME')) {
 $pageTitle = isset($pageTitle) && $pageTitle !== '' ? ($pageTitle . ' · ' . APP_NAME) : APP_NAME;
 $textSize = get_text_size();
 $highContrast = get_high_contrast();
+$colorblindMode = get_colorblind_mode();
 
 // Emit document and body opening tags via PHP so static HTML analysis of this partial does not flag unclosed tags.
 echo "<!DOCTYPE html>\n";
-echo '<html lang="en" data-text-size="' . e($textSize) . '" data-contrast="' . ($highContrast ? 'high' : 'normal') . "\">\n";
+echo '<html lang="en" data-text-size="' . e($textSize) . '" data-contrast="' . ($highContrast ? 'high' : 'normal') . '" data-colorblind="' . ($colorblindMode ? 'on' : 'off') . "\">\n";
 ?>
 <head>
     <meta charset="UTF-8">
@@ -23,11 +24,15 @@ echo '<html lang="en" data-text-size="' . e($textSize) . '" data-contrast="' . (
             try {
                 var savedSize = localStorage.getItem('sa_text_size');
                 var savedContrast = localStorage.getItem('sa_contrast');
+                var savedColorblind = localStorage.getItem('sa_colorblind');
                 if (savedSize === 'large' || savedSize === 'normal') {
                     document.documentElement.setAttribute('data-text-size', savedSize);
                 }
                 if (savedContrast === 'high' || savedContrast === 'normal') {
                     document.documentElement.setAttribute('data-contrast', savedContrast);
+                }
+                if (savedColorblind === 'on' || savedColorblind === 'off') {
+                    document.documentElement.setAttribute('data-colorblind', savedColorblind);
                 }
             } catch (e) {}
         })();

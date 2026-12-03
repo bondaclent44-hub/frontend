@@ -14,8 +14,26 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 
     $action = (string) ($_POST['staff_action'] ?? '');
+    $now = date('Y-m-d H:i:s');
 
-    if ($action === 'update_status') {
+    if ($action === 'recompute_rf') {
+        $activeRows = $pdo->query("SELECT * FROM assistance_request WHERE status NOT IN ('Delivered', 'Cancelled')")->fetchAll();
+        $recomputed = 0;
+        $updMl = $pdo->prepare("
+            UPDATE ml_prediction_anomaly
+            SET priority_class = ?, confidence_score = ?, contributing_factors = ?
+            WHERE request_id = ? AND review_status != 'Reviewed'
+        ");
+        foreach ($activeRows as $ar) {
+            $features = RandomForestPriority::extractFeaturesFromDb($pdo, $ar);
+            $pred = RandomForestPriority::predict($features);
+            $updMl->execute([$pred['priority_class'], $pred['confidence_score'], $pred['contributing_factors'], (int) $ar['request_id']]);
+            $recomputed++;
+        }
+        $log = $pdo->prepare('INSERT INTO audit_log (user_id, action, entity_type, entity_id, details, created_at) VALUES (?, ?, ?, NULL, ?, ?)');
+        $log->execute([$staffId, 'Recompute RF', 'Queue', "Recomputed live Random Forest priorities for {$recomputed} active requests.", $now]);
+        set_flash('success', "Recomputed live Random Forest priorities for {$recomputed} active request(s).");
+    } elseif ($action === 'update_status') {
         $reqId = (int) ($_POST['request_id'] ?? 0);
         $newStatus = (string) ($_POST['new_status'] ?? '');
         $cancelReason = trim((string) ($_POST['cancellation_reason'] ?? ''));
@@ -25,20 +43,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if ($newStatus === 'Cancelled' && $cancelReason === '') {
                 set_flash('error', 'Please enter a reason when cancelling a request.');
             } else {
-                $deliveredAt = $newStatus === 'Delivered' ? date('Y-m-d H:i:s') : null;
+                $deliveredAt = $newStatus === 'Delivered' ? $now : null;
                 $stmt = $pdo->prepare("
                     UPDATE assistance_request
                     SET status = ?,
                         assigned_staff_id = COALESCE(assigned_staff_id, ?),
                         cancellation_reason = CASE WHEN ? = 'Cancelled' THEN ? ELSE cancellation_reason END,
                         delivered_at = COALESCE(?, delivered_at),
-                        updated_at = datetime('now', 'localtime')
+                        updated_at = ?
                     WHERE request_id = ?
                 ");
-                $stmt->execute([$newStatus, $staffId, $newStatus, $cancelReason !== '' ? $cancelReason : null, $deliveredAt, $reqId]);
+                $stmt->execute([$newStatus, $staffId, $newStatus, $cancelReason !== '' ? $cancelReason : null, $deliveredAt, $now, $reqId]);
 
-                $log = $pdo->prepare('INSERT INTO audit_log (user_id, action, entity_type, entity_id, details) VALUES (?, ?, ?, ?, ?)');
-                $log->execute([$staffId, 'Update Status', 'Request', $reqId, "{$authUser['full_name']} changed status to {$newStatus}" . ($cancelReason !== '' ? " (Reason: {$cancelReason})" : '')]);
+                $log = $pdo->prepare('INSERT INTO audit_log (user_id, action, entity_type, entity_id, details, created_at) VALUES (?, ?, ?, ?, ?, ?)');
+                $log->execute([$staffId, 'Update Status', 'Request', $reqId, "{$authUser['full_name']} changed status to {$newStatus}" . ($cancelReason !== '' ? " (Reason: {$cancelReason})" : ''), $now]);
 
                 set_flash('success', "Request #{$reqId} updated to {$newStatus}.");
             }
@@ -52,13 +70,23 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 SET priority_class = ?,
                     reviewed_by = ?,
                     review_status = 'Reviewed',
-                    contributing_factors = contributing_factors || ' | Staff override by ' || ?
+                    contributing_factors = CONCAT(COALESCE(contributing_factors, ''), ' | Staff override by ', ?)
                 WHERE request_id = ?
             ");
+            if (db_driver() === 'sqlite') {
+                $stmt = $pdo->prepare("
+                    UPDATE ml_prediction_anomaly
+                    SET priority_class = ?,
+                        reviewed_by = ?,
+                        review_status = 'Reviewed',
+                        contributing_factors = COALESCE(contributing_factors, '') || ' | Staff override by ' || ?
+                    WHERE request_id = ?
+                ");
+            }
             $stmt->execute([$newPriority, $staffId, $authUser['full_name'], $reqId]);
 
-            $log = $pdo->prepare('INSERT INTO audit_log (user_id, action, entity_type, entity_id, details) VALUES (?, ?, ?, ?, ?)');
-            $log->execute([$staffId, 'Override Priority', 'Request', $reqId, "{$authUser['full_name']} overrode priority to {$newPriority}."]);
+            $log = $pdo->prepare('INSERT INTO audit_log (user_id, action, entity_type, entity_id, details, created_at) VALUES (?, ?, ?, ?, ?, ?)');
+            $log->execute([$staffId, 'Override Priority', 'Request', $reqId, "{$authUser['full_name']} overrode priority to {$newPriority}.", $now]);
 
             set_flash('success', "Priority updated to {$newPriority} (override logged).");
         }
@@ -73,9 +101,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     } elseif ($action === 'complete_batch') {
         $batchId = (int) ($_POST['batch_id'] ?? 0);
         if ($batchId > 0) {
-            $pdo->prepare("UPDATE retrieval_batch SET batch_status = 'Completed', completed_at = datetime('now', 'localtime') WHERE batch_id = ?")->execute([$batchId]);
-            $log = $pdo->prepare('INSERT INTO audit_log (user_id, action, entity_type, entity_id, details) VALUES (?, ?, ?, ?, ?)');
-            $log->execute([$staffId, 'Complete Batch', 'Batch', $batchId, "{$authUser['full_name']} completed Retrieval Batch #{$batchId}."]);
+            $pdo->prepare("UPDATE retrieval_batch SET batch_status = 'Completed', completed_at = ? WHERE batch_id = ?")->execute([$now, $batchId]);
+            $log = $pdo->prepare('INSERT INTO audit_log (user_id, action, entity_type, entity_id, details, created_at) VALUES (?, ?, ?, ?, ?, ?)');
+            $log->execute([$staffId, 'Complete Batch', 'Batch', $batchId, "{$authUser['full_name']} completed Retrieval Batch #{$batchId}.", $now]);
             set_flash('success', "Retrieval Batch #{$batchId} marked Completed.");
         }
     } elseif ($action === 'staff_assisted_submit') {
@@ -123,6 +151,40 @@ usort($activeRequests, static function (array $a, array $b) use ($prioOrder): in
     return ($pa <=> $pb) ?: strcmp((string) $a['created_at'], (string) $b['created_at']);
 });
 
+// Full Queue Filters
+$qSearch = trim((string) ($_GET['q'] ?? ''));
+$qPrio   = trim((string) ($_GET['priority'] ?? 'all'));
+$qStatus = trim((string) ($_GET['status'] ?? 'all'));
+$qFloor  = trim((string) ($_GET['floor'] ?? 'all'));
+
+$filteredRequests = array_values(array_filter($activeRequests, static function (array $r) use ($qSearch, $qPrio, $qStatus, $qFloor): bool {
+    if ($qPrio !== 'all' && $r['priority_class'] !== $qPrio) {
+        return false;
+    }
+    if ($qStatus !== 'all' && $r['status'] !== $qStatus) {
+        return false;
+    }
+    if ($qFloor !== 'all') {
+        $matchFloor = false;
+        foreach ($r['items'] as $it) {
+            if (str_contains((string) ($it['floor_label'] ?? ''), $qFloor)) {
+                $matchFloor = true;
+                break;
+            }
+        }
+        if (!$matchFloor) {
+            return false;
+        }
+    }
+    if ($qSearch !== '') {
+        $hay = strtolower($r['request_code'] . ' ' . ($r['customer_name'] ?? '') . ' ' . $r['service_point_name'] . ' ' . implode(' ', array_column($r['items'], 'product_name_snapshot')));
+        if (!str_contains($hay, strtolower($qSearch))) {
+            return false;
+        }
+    }
+    return true;
+}));
+
 $batchSuggestions = BatchingEngine::suggestBatches($pdo);
 $activeBatches = $pdo->query("
     SELECT rb.*, ua.full_name AS staff_name
@@ -150,12 +212,57 @@ include __DIR__ . '/includes/components/topbar.php';
             <p class="sa-subtitle">Signed in as <strong><?= e($authUser['full_name']) ?></strong> (<?= e($authUser['role']) ?>). Priority recommendations are advisory; you may override any item.</p>
         </div>
         <div class="sa-portal-actions">
+            <form method="post" action="staff.php" style="margin:0;">
+                <input type="hidden" name="csrf_token" value="<?= e(csrf_token()) ?>">
+                <input type="hidden" name="staff_action" value="recompute_rf">
+                <button type="submit" class="sa-btn sa-btn--yellow sa-btn--sm">&#9881; Refresh RF Priorities</button>
+            </form>
             <?php if ($authUser['role'] === 'Administrator'): ?>
                 <a href="<?= e(app_url('admin.php')) ?>" class="sa-btn sa-btn--outline sa-btn--sm">Admin &amp; Reports</a>
             <?php endif; ?>
             <a href="<?= e(app_url('logout.php')) ?>" class="sa-btn sa-btn--outline sa-btn--sm">Sign out</a>
         </div>
     </div>
+
+    <section class="sa-card" style="margin-bottom:1.25rem;" aria-label="Queue filters">
+        <form method="get" action="staff.php" class="sa-filter-bar">
+            <div class="sa-field">
+                <label class="sa-label" for="sq">Search</label>
+                <input id="sq" name="q" type="text" class="sa-input sa-input--sm" placeholder="Code, customer, item..." value="<?= e($qSearch) ?>">
+            </div>
+            <div class="sa-field">
+                <label class="sa-label" for="sp">Priority</label>
+                <select id="sp" name="priority" class="sa-select sa-select--sm">
+                    <option value="all">All Priorities</option>
+                    <option value="High" <?= $qPrio === 'High' ? 'selected' : '' ?>>High</option>
+                    <option value="Normal" <?= $qPrio === 'Normal' ? 'selected' : '' ?>>Normal</option>
+                    <option value="Low" <?= $qPrio === 'Low' ? 'selected' : '' ?>>Low</option>
+                </select>
+            </div>
+            <div class="sa-field">
+                <label class="sa-label" for="ss">Status</label>
+                <select id="ss" name="status" class="sa-select sa-select--sm">
+                    <option value="all">All Active</option>
+                    <?php foreach (['Pending', 'Assigned', 'In Retrieval', 'En Route to Customer'] as $stOpt): ?>
+                        <option value="<?= e($stOpt) ?>" <?= $qStatus === $stOpt ? 'selected' : '' ?>><?= e($stOpt) ?></option>
+                    <?php endforeach; ?>
+                </select>
+            </div>
+            <div class="sa-field">
+                <label class="sa-label" for="sf">Floor</label>
+                <select id="sf" name="floor" class="sa-select sa-select--sm">
+                    <option value="all">All Floors</option>
+                    <option value="Floor 1" <?= $qFloor === 'Floor 1' ? 'selected' : '' ?>>Floor 1</option>
+                    <option value="Floor 2" <?= $qFloor === 'Floor 2' ? 'selected' : '' ?>>Floor 2</option>
+                    <option value="Floor 3" <?= $qFloor === 'Floor 3' ? 'selected' : '' ?>>Floor 3</option>
+                </select>
+            </div>
+            <div class="sa-filter-bar__actions">
+                <button type="submit" class="sa-btn sa-btn--green sa-btn--sm">Filter Queue</button>
+                <a href="<?= e(app_url('staff.php')) ?>" class="sa-btn sa-btn--outline sa-btn--sm">Reset</a>
+            </div>
+        </form>
+    </section>
 
     <?php if (!empty($batchSuggestions)): ?>
         <section class="sa-card sa-batch-panel" aria-label="Rule-based batching suggestions">
@@ -209,16 +316,17 @@ include __DIR__ . '/includes/components/topbar.php';
     <?php endif; ?>
 
     <section class="sa-queue-list" aria-label="Active retrieval requests">
-        <?php if (empty($activeRequests)): ?>
+        <?php if (empty($filteredRequests)): ?>
             <div class="sa-empty-state">
-                <h2 class="sa-empty-state__title">No active requests in the queue</h2>
-                <p class="sa-empty-state__desc">All customer retrieval requests have been delivered or closed.</p>
+                <h2 class="sa-empty-state__title">No matching active requests</h2>
+                <p class="sa-empty-state__desc">Try clearing the queue filters or check back when new requests arrive.</p>
             </div>
         <?php else: ?>
-            <?php foreach ($activeRequests as $req):
+            <?php foreach ($filteredRequests as $req):
                 $waitMin = max(0, (int) floor((time() - strtotime((string) $req['created_at'])) / 60));
                 $prio = $req['priority_class'];
                 $prioClass = $prio === 'High' ? 'sa-prio--high' : ($prio === 'Low' ? 'sa-prio--low' : 'sa-prio--normal');
+                $ttsSummary = "Request {$req['request_code']}, {$prio} priority, waiting {$waitMin} minutes, handover at {$req['service_point_name']}.";
             ?>
                 <article class="sa-card sa-queue-card">
                     <div class="sa-queue-card__top">
@@ -232,8 +340,11 @@ include __DIR__ . '/includes/components/topbar.php';
                                 <span class="sa-badge sa-badge--info">Batch #<?= (int) $req['batch_id'] ?></span>
                             <?php endif; ?>
                         </div>
-                        <div class="sa-muted-sm">
-                            Waiting: <strong><?= $waitMin ?> min</strong> &bull; Handover: <strong><?= e($req['service_point_name']) ?></strong>
+                        <div class="sa-inline-form">
+                            <span class="sa-muted-sm">
+                                Waiting: <strong><?= $waitMin ?> min</strong> &bull; Handover: <strong><?= e($req['service_point_name']) ?></strong>
+                            </span>
+                            <button type="button" class="sa-btn sa-btn--outline sa-btn--sm" data-tts-toggle data-tts-text="<?= e($ttsSummary) ?>">&#128266; Listen</button>
                         </div>
                     </div>
 

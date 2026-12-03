@@ -243,6 +243,11 @@ function get_high_contrast(): bool
     return !empty($_SESSION['pref_high_contrast']);
 }
 
+function get_colorblind_mode(): bool
+{
+    return !empty($_SESSION['pref_colorblind']);
+}
+
 /**
  * Human-readable timestamp formatting in Manila timezone
  */

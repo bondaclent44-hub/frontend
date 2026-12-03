@@ -13,6 +13,7 @@ $currentRelativeUrl = safe_return_url($currentScript . $currentQuery, 'index.php
 $activeRequestsCount = $activeRequestsCount ?? repo_count_active_requests();
 $textSize = get_text_size();
 $highContrast = get_high_contrast();
+$colorblindMode = get_colorblind_mode();
 ?>
 <nav class="sa-bottom-nav" aria-label="Kiosk navigation and accessibility controls">
     <div class="sa-bottom-nav__inner">
@@ -54,5 +55,25 @@ $highContrast = get_high_contrast();
                 aria-pressed="<?= $highContrast ? 'true' : 'false' ?>"
             >Higher contrast: <?= $highContrast ? 'On' : 'Off' ?></button>
         </form>
+
+        <form method="post" action="<?= e($currentRelativeUrl) ?>" class="sa-bottom-nav__form">
+            <input type="hidden" name="csrf_token" value="<?= e(csrf_token()) ?>">
+            <input type="hidden" name="sa_pref_action" value="toggle_colorblind">
+            <input type="hidden" name="return_url" value="<?= e($currentRelativeUrl) ?>">
+            <button
+                type="submit"
+                class="sa-bottom-nav__item<?= $colorblindMode ? ' is-active' : '' ?>"
+                data-toggle-colorblind
+                aria-pressed="<?= $colorblindMode ? 'true' : 'false' ?>"
+            >Colorblind: <?= $colorblindMode ? 'On' : 'Off' ?></button>
+        </form>
+
+        <button
+            type="button"
+            class="sa-bottom-nav__item"
+            data-tts-toggle
+            aria-pressed="false"
+            title="Read page aloud using Text-to-Speech"
+        >&#128266; Read Aloud</button>
     </div>
 </nav>

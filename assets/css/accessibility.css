@@ -116,3 +116,57 @@ html[data-contrast="high"] *:focus-visible {
     outline: 4px solid #005FCC;
     outline-offset: 2px;
 }
+
+
+/* ==========================================================================
+   Colorblind-Safe Palette (Okabe-Ito Universal Design Palette)
+   ========================================================================== */
+html[data-colorblind="on"] {
+    --sa-green: #0072B2;
+    --sa-green-dark: #005587;
+    --sa-green-deep: #003A5C;
+    --sa-green-soft: #E6F2FA;
+    --sa-green-border: #0072B2;
+
+    --sa-yellow: #E69F00;
+    --sa-yellow-hover: #CC8A00;
+    --sa-yellow-soft: #FFF5DC;
+    --sa-yellow-border: #996300;
+
+    --sa-red: #D55E00;
+    --sa-red-soft: #FFF0E6;
+    --sa-red-border: #D55E00;
+}
+
+html[data-colorblind="on"] .sa-prio--high {
+    background: #FFF0E6;
+    color: #8F3800;
+    border: 2px solid #D55E00;
+}
+
+html[data-colorblind="on"] .sa-prio--normal {
+    background: #FFF5DC;
+    color: #704900;
+    border: 2px dashed #E69F00;
+}
+
+html[data-colorblind="on"] .sa-prio--low {
+    background: #E6F5F0;
+    color: #005C43;
+    border: 2px dotted #009E73;
+}
+
+html[data-colorblind="on"] .sa-product-card__media--available {
+    background: #E6F2FA;
+    color: #005587;
+}
+
+html[data-colorblind="on"] .sa-product-card__media--low_stock {
+    background: #FFF5DC;
+    color: #704900;
+}
+
+html[data-colorblind="on"] .sa-product-card__media--out_of_stock {
+    background: #FFF0E6;
+    color: #8F3800;
+}

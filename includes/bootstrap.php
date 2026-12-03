@@ -59,6 +59,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['sa_pref_action'])) {
             $_SESSION['pref_text_size'] = get_text_size() === 'large' ? 'normal' : 'large';
         } elseif ($action === 'toggle_contrast') {
             $_SESSION['pref_high_contrast'] = !get_high_contrast();
+        } elseif ($action === 'toggle_colorblind') {
+            $_SESSION['pref_colorblind'] = !get_colorblind_mode();
         }
     }
     $returnUrl = safe_return_url($_POST['return_url'] ?? null, 'index.php');
