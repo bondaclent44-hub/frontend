@@ -63,7 +63,10 @@ include __DIR__ . '/includes/components/topbar.php';
     </p>
 
     <?php if ($formError !== null): ?>
-        <div class="sa-alert sa-alert--error" role="alert"><?= e($formError) ?></div>
+        <div class="sa-alert sa-alert--error" role="alert" style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:0.75rem;">
+            <span><?= e($formError) ?></span>
+            <a href="<?= e(app_url('help.php')) ?>" class="sa-btn sa-btn--outline sa-btn--sm">Ask Staff for Help</a>
+        </div>
     <?php endif; ?>
 
     <?php if (empty($basket['items'])): ?>

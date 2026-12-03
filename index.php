@@ -67,7 +67,10 @@ include __DIR__ . '/includes/components/head.php';
     <footer class="sa-welcome-footer" role="contentinfo">
         <p>SmartAssist supplements in-store service. Store staff always make the final decision.</p>
         <p>If you add a name or description, it is used only to recognize you at handover and cleared after <?= (int) PRIVACY_RETENTION_HOURS ?> hours.</p>
-        <a href="<?= e(app_url('privacy.php')) ?>" class="sa-welcome-footer__privacy">Learn more about privacy</a>
+        <div style="display:flex;gap:1.25rem;flex-wrap:wrap;justify-content:center;align-items:center;">
+            <a href="<?= e(app_url('privacy.php')) ?>" class="sa-welcome-footer__privacy">Learn more about privacy</a>
+            <a href="<?= e(app_url('login.php')) ?>" class="sa-welcome-footer__privacy">Staff &amp; Admin Portal</a>
+        </div>
     </footer>
 </main>
 <?php include __DIR__ . '/includes/components/footer_scripts.php'; ?>

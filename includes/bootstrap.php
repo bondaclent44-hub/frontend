@@ -7,7 +7,11 @@ declare(strict_types=1);
  */
 
 require_once dirname(__DIR__) . '/config/app.php';
+require_once __DIR__ . '/db.php';
 require_once __DIR__ . '/helpers.php';
+require_once __DIR__ . '/algorithms/ValidationEngine.php';
+require_once __DIR__ . '/algorithms/RandomForestPriority.php';
+require_once __DIR__ . '/algorithms/BatchingEngine.php';
 require_once __DIR__ . '/repositories.php';
 
 if (session_status() === PHP_SESSION_NONE) {
@@ -64,4 +68,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['sa_pref_action'])) {
 function kiosk_session_token(): string
 {
     return (string) $_SESSION['kiosk_session_token'];
+}
+
+function current_auth_user(): ?array
+{
+    $user = $_SESSION['sa_auth_user'] ?? null;
+    return is_array($user) && !empty($user['user_id']) ? $user : null;
+}
+
+function require_auth_role(array $allowedRoles): array
+{
+    $user = current_auth_user();
+    if ($user === null || !in_array($user['role'] ?? '', $allowedRoles, true)) {
+        set_flash('error', 'Please sign in with an authorized Staff or Administrator account.');
+        redirect_to(app_url('login.php'));
+    }
+    return $user;
 }

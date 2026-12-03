@@ -1,6 +1,10 @@
 <?php
 declare(strict_types=1);
 
+if (!defined('APP_NAME')) {
+    require_once dirname(__DIR__) . '/bootstrap.php';
+}
+
 $pageTitle = isset($pageTitle) && $pageTitle !== '' ? ($pageTitle . ' · ' . APP_NAME) : APP_NAME;
 $textSize = get_text_size();
 $highContrast = get_high_contrast();
